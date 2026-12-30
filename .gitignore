@@ -1,0 +1,8 @@
+*.exe
+*.pdb
+*.zip
+bin/
+obj/
+.vs/
+StayGone-*.txt
+StayGone-Enforcement-Test.md
