@@ -1,6 +1,12 @@
-# StayGone 0.1 — Windows 10 and 11 preview
+# StayGone V2 — Windows 10 and 11 preview
 
-Extract the entire ZIP to a permanent folder. Run StayGone.exe as a normal user with .NET Framework 4.8. The preview is unsigned and Windows may warn you. You can build from source with build.cmd using the .NET Framework compiler.
+StayGone checks for the return of Microsoft Edge and OneDrive on Windows. Alerts are the default. Windows integration testing is pending.
+
+## Build and test
+
+Clone this repository or extract its source ZIP. On Windows with .NET Framework 4.8, run `build.cmd` in the repository root. It compiles `StayGone.exe`, then builds and runs the rules tests. Launch the unsigned `StayGone.exe` as a normal user.
+
+The optional [Windows compatibility check](WindowsCheck/Check.ps1) runs from `WindowsCheck/Check.cmd`. It examines Edge settings and a temporary copy of the default profile, then writes StayGone-check.txt to the desktop. It does not test enforcement. Keep machine reports private.
 
 ## Use
 
@@ -22,3 +28,21 @@ Preferences and history stay in HKCU\Software\StayGone. Sign-in is opt-in via HK
 Compiled with Mono and tested state transitions and argument generation. Windows integration is untested. In a disposable Windows VM, verify initial state, manual uninstall followed by a scan, reinstall alerts, restart persistence, cancellation, automatic removal, and WebView2 operation before relying on it.
 
 Phase 2 will track restored startup entries, scheduled tasks, default browser associations and privacy settings. These features are not included yet.
+
+## V2 diagnostics and upgrade
+
+Exit the old copy from the tray before replacing StayGone.exe. Keep the same location if Run at sign-in is enabled. Prior state and auto-removal choices carry over. Turn off auto-removal before intentionally reinstalling an app you want to keep.
+
+Open Live debug and press Scan now. Save debug exports up to 2,000 session lines, including local paths that can reveal a username. Review before sharing. The trace shows process counts, read-only checks for the Edge IFEO Debugger and OneDrive DisableFileSyncNGSC values, file probes, decisions, signature verification, setup launch arguments, exit code and follow-up checks. It does not capture internal installer logs.
+
+For Edge, StayGone uses the browser product version to locate Application\<version>\Installer\setup.exe. It requests --uninstall --msedge --channel=stable --verbose-logging --force-uninstall and adds --system-level for a machine install. Close Edge first. For OneDrive, quit syncing after verifying backups. StayGone uses the matching local OneDriveSetup.exe with /uninstall and adds /allusers for machine installs. It does not terminate processes, write blocking policies or edit other user profiles. It checks the current account and machine locations, stopping at the first matching executable. No guarantee covers every user profile.
+
+## Protection and latest returns
+
+Open Protection to request an elevated machine-wide change. The Edge Stable installation setting uses Edge Update Install{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062} = 0. This targets policy-aware Edge Update installations on supported managed PCs. Windows servicing, standalone installation paths and unmanaged PCs may ignore it. It does not disable updates for an installed browser.
+
+OneDrive offers a separate optional sync restriction (DisableFileSyncNGSC = 1). This affects every user and does not prevent reinstallation. Verify backups first. No executable redirection or default profile modification is used.
+
+Block and Allow switch off auto-removal for that app in this account. Active restrictions suppress automatic removal. Existing external values are preserved. StayGone tracks ownership in HKLM\\SOFTWARE\\StayGone\\Policies. Allow clears the matching StayGone value, without launching an installer. Identical settings applied later by another administrator are indistinguishable. Use Allow before removing StayGone. Changes may require sign-out or restart.
+
+Latest returns shows the last detected return per app from HKCU\\Software\\StayGone, including local paths, policy state and executable metadata. Reopen the tab to refresh. Detection requires a prior absent scan. The report cannot prove who installed the app. No report is uploaded.

@@ -11,6 +11,6 @@ static class Rules {
     }
     public static string Arguments(bool edge, bool machine) {
         if (!edge) return "/uninstall" + (machine ? " /allusers" : "");
-        return "--uninstall --msedge --channel=stable --force-uninstall" + (machine ? " --system-level" : "");
+        return "--uninstall --msedge --channel=stable --verbose-logging --force-uninstall" + (machine ? " --system-level" : "");
     }
 }
