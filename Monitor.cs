@@ -1,3 +1,4 @@
+using System.Security.AccessControl;
 using System;
 using System.IO;
 using System.Linq;
@@ -8,7 +9,7 @@ using System.Threading.Tasks;
 using Microsoft.Win32;
 using System.Text;
 
-class MonitorWindow : Form {
+partial class MonitorWindow : Form {
     static readonly string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     static readonly string[] roots=new[]{local,Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
         Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)}.Where(x=>x.Length>0).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -34,71 +35,130 @@ class MonitorWindow : Form {
     static RegistryKey Machine(){
         return RegistryKey.OpenBaseKey(RegistryHive.LocalMachine,Environment.Is64BitOperatingSystem?RegistryView.Registry64:RegistryView.Registry32);
     }
-    static int ChangePolicy(int i,bool block){
-        try{
-            using(var hive=Machine())
-            using(var owner=hive.CreateSubKey(@"SOFTWARE\StayGone\Policies"))
-            using(var key=hive.CreateSubKey(PolicyPath(i))){
-                string name=PolicyName(i);
-                object current=key.GetValue(name);
-                bool ours=object.Equals(owner.GetValue(name),1);
-                if(block){
-                    if(current!=null)return 2;
-                    owner.SetValue(name,1);
-                    try{key.SetValue(name,i);}
-                    catch{owner.DeleteValue(name,false);throw;}
-                }else{
-                    if(!ours)return current==null?0:2;
-                    if(object.Equals(current,i))key.DeleteValue(name,false);
-                    owner.DeleteValue(name,false);
-                    if(current!=null&&!object.Equals(current,i))return 2;
-                }
-                return 0;
-            }
-        }catch{return 3;}
-    }
+    readonly CheckBox[] repair=new CheckBox[2];
+    readonly bool[] strict=new bool[2];
+    readonly bool[] pending=new bool[2];
+    readonly string[] last=new string[2];
+    readonly Timer watch=new Timer{Interval=2000};
     void RefreshPolicy(int i){
         using(var hive=Machine())
-        using(var owner=hive.OpenSubKey(@"SOFTWARE\StayGone\Policies"))
+        using(var owner=hive.OpenSubKey(Store))
         using(var key=hive.OpenSubKey(PolicyPath(i))){
             string name=PolicyName(i);
             object current=key==null?null:key.GetValue(name);
             bool ours=owner!=null && object.Equals(owner.GetValue(name),1);
             bool active=object.Equals(current,i);
-            protectedApp[i]=ours||active;
-            string state=ours?(active?"StayGone policy set":"Policy missing or changed"):
-                current==null?"No policy":active?"External restriction":"External policy";
+            strict[i]=owner!=null && owner.GetValue(i==0?"EdgeBefore":"RunData")!=null;
+            protectedApp[i]=ours||active||strict[i];
+            string state=ours?(active?"policy set":"policy changed"):current==null?"monitoring":"external policy";
+            bool lost=ours&&!active;
+            bool canRepair=lost && current==null;
+            if(strict[i]){
+                if(i==0){
+                    string path=EdgeFile();
+                    string acl=File.Exists(path)?Dacl(File.GetAccessControl(path,AccessControlSections.Access)):null;
+                    bool match=acl!=null&&acl==(string)owner.GetValue("EdgeAfter")&&path==(string)owner.GetValue("EdgePath");
+                    state+=match?" | interactive execution deny set":" | execution rule missing or changed";
+                    lost|=!match;
+                    canRepair|=!match && acl!=null && acl==(string)owner.GetValue("EdgeBefore");
+                }else{
+                    string file=DefaultFile();
+                    long stamp=File.GetLastWriteTimeUtc(file).Ticks;
+                    bool changed=stamp!=(long)owner.GetValue("RunStamp",0L);
+                    state+=changed?" | profile changed or inaccessible, verify startup":" | startup removed at last check";
+                    lost|=changed;
+                }
+            }
             policyStatus[i].Text=names[i]+"   /   "+state;
-            TraceLine(name+" = "+(current??"unset")+" | "+state);
-            if(ours&&!active && (int)prefs.GetValue("Lost"+i,0)==0)
-                Log(names[i]+" policy missing or changed. Review Protection.",true);
-            prefs.SetValue("Lost"+i,ours&&!active?1:0);
+            policyStatus[i].ForeColor=lost?Color.Firebrick:Color.FromArgb(0,90,82);
+            if(last[i]!=state){
+                TraceLine(name+" = "+(current??"unset")+" | "+state);
+                if(last[i]!=null && !lost)Log(names[i]+" protection changed: "+state,true);
+                last[i]=state;
+            }
+            if(lost && (int)prefs.GetValue("Lost"+i,0)==0){
+                Log(names[i]+" protection changed. Review Protection.",true);
+                pending[i]=repair[i].Checked && canRepair;
+            }
+            if(!lost)pending[i]=false;
+            if((int)prefs.GetValue("Lost"+i,0)!=(lost?1:0))prefs.SetValue("Lost"+i,lost?1:0);
         }
     }
-    async void ApplyPolicy(int i,bool block){
+    [System.Runtime.InteropServices.DllImport("advapi32.dll")]
+    static extern int RegNotifyChangeKeyValue(Microsoft.Win32.SafeHandles.SafeRegistryHandle key,
+        bool subtree,int filter,Microsoft.Win32.SafeHandles.SafeWaitHandle signal,bool async);
+    readonly System.Threading.AutoResetEvent policyEvent=new System.Threading.AutoResetEvent(false);
+    RegistryKey policyRoot;
+    System.Threading.RegisteredWaitHandle subscription;
+    bool Arm(){
+        return RegNotifyChangeKeyValue(policyRoot.Handle,true,5,policyEvent.SafeWaitHandle,true)==0;
+    }
+    void Subscribe(){
+        try{
+            using(var hive=Machine())policyRoot=hive.OpenSubKey(@"SOFTWARE\Policies");
+            if(policyRoot==null||!Arm())throw new IOException("Registry notifications unavailable.");
+            subscription=System.Threading.ThreadPool.RegisterWaitForSingleObject(policyEvent,delegate(object state,bool timeout){
+                try{
+                    BeginInvoke(new Action(delegate{
+                        if(IsDisposed||Disposing)return;
+                        if(!Arm())TraceLine("Registry subscription ended. Polling continues.");
+                        Watch();
+                    }));
+                }catch(InvalidOperationException){}
+            },null,-1,false);
+            TraceLine("Policy notifications enabled. Two-second verification timer active.");
+        }catch(Exception ex){TraceLine(ex.Message+" Using polling.");}
+        FormClosed+=delegate{
+            if(subscription!=null)subscription.Unregister(null);
+            if(policyRoot!=null)policyRoot.Dispose();
+            policyEvent.Dispose();
+        };
+    }
+    void Watch(){
         if(busy)return;
-        string prompt=block?(i==0?"Request a machine-wide Edge Stable install block through Edge Update? Unmanaged PCs and Windows servicing may ignore it.":
-            "Disable OneDrive file sync for all users? This cannot prevent installation. Verify backups and pending uploads first."):
-            "Remove StayGone's restriction for "+names[i]+" and leave auto-remove off? External settings will remain.";
-        if(MessageBox.Show(prompt,"Protection",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+        for(int i=0;i<2;i++){
+            try{
+                RefreshPolicy(i);
+                auto[i].Enabled=!protectedApp[i];
+                if(pending[i] && repair[i].Checked){
+                    pending[i]=false;ApplyPolicy(i,strict[i]?2:1,true);return;
+                }
+            }catch(Exception ex){
+                if(policyStatus[i].Text!=ex.Message)Log(names[i]+" protection read failed: "+ex.Message,true);
+                policyStatus[i].Text=ex.Message;auto[i].Enabled=false;
+            }
+        }
+    }
+    async void ApplyPolicy(int i,int mode,bool automatic=false){
+        if(busy)return;
+        string arg=i==2?"/restore":mode==3?"/verify1":(mode==2?"/strict":mode==1?"/protect":"/allow")+i;
+        string prompt=i==2?"Restore both apps' saved restrictions and disable automatic removal and repair?":
+            mode==3?"Check the default profile startup entry with administrator access?":
+            mode==0?"Restore saved settings for "+names[i]+" and leave automatic removal off?":
+            (i==0?"Request the Edge installation policy for managed devices.":"Disable OneDrive sync for all users. Confirm files are backed up.")+
+            (mode==2?(i==0?" Also deny interactive launches of the machine Edge executable. Links may fail. Close Edge first.":
+            " Also remove OneDriveSetup from the default profile for future accounts."):" This also restores any Strict change for this app.");
+        if(!automatic && MessageBox.Show(prompt,"StayGone V3 experimental",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
         busy=true;policies.Enabled=false;
         try{
-            auto[i].Checked=false;auto[i].Enabled=false;prefs.SetValue("Auto"+i,0);
-            string arg=(block?"/block":"/allow")+i;
-            TraceLine("Requesting elevation "+arg+" for "+PolicyPath(i)+" / "+PolicyName(i)+"; auto-remove off");
+            if(mode!=3)for(int j=0;j<2;j++)if(i==2||i==j){
+                auto[j].Enabled=false;auto[j].Checked=false;prefs.SetValue("Auto"+j,0);
+                if(mode==0)repair[j].Checked=false;
+                pending[j]=false;
+            }
+            TraceLine("Requesting elevation "+arg+" automatic="+automatic);
             using(var proc=Process.Start(new ProcessStartInfo(Application.ExecutablePath,arg){UseShellExecute=true,Verb="runas"})){
                 await Task.Run(()=>proc.WaitForExit());
-                if(proc.ExitCode!=0)throw new Exception(proc.ExitCode==2?"Existing or changed policy preserved.":"Policy change failed.");
+                TraceLine(arg+" exit "+proc.ExitCode);
+                if(proc.ExitCode!=0)throw new Exception("Check incomplete. Review Protection and saved settings.");
             }
-            Log(names[i]+(block?" restriction written. Check Live debug.":" StayGone restriction cleared."),false);
-        }catch(Exception ex){Log(names[i]+" - "+ex.Message,true);MessageBox.Show(ex.Message);}
+            Log(mode==3?"OneDriveSetup absent in default profile at verification.":arg+" completed. External settings preserved.",false);
+        }catch(Exception ex){Log(arg+" "+ex.Message,true);}
         finally{busy=false;policies.Enabled=true;Scan(-1,"policy review");}
     }
     [STAThread] static void Main(string[] args) {
-        if(args.Length==1)for(int i=0;i<2;i++){
-            if(args[0]=="/block"+i||args[0]=="/allow"+i){
-                Environment.ExitCode=ChangePolicy(i,args[0]=="/block"+i);return;
-            }
+        if(args.Length==1 && new[]{"/restore","/strict0","/strict1","/protect0","/protect1","/allow0","/allow1","/verify1"}.Contains(args[0])){
+            Environment.ExitCode=Helper(args[0]);return;
         }
         using(var mutex=new System.Threading.Mutex(false,@"Local\StayGone.Desktop")) {
             if(!mutex.WaitOne(0,true)){MessageBox.Show("StayGone is already running. Open it from the notification area.");return;}
@@ -109,8 +169,8 @@ class MonitorWindow : Form {
     static Label Caption(string s){return new Label{Text=s,AutoSize=true,Anchor=AnchorStyles.Left};}
     static Button ActionButton(string s){return new Button{Text=s,AutoSize=true,Anchor=AnchorStyles.Left};}
     MonitorWindow(bool hidden) {
-        Text="StayGone V2"; Font=new Font("Segoe UI",10); BackColor=Color.White;
-        ClientSize=new Size(880,600); MinimumSize=new Size(750,490); StartPosition=FormStartPosition.CenterScreen;
+        Text="StayGone V3 preview"; Font=new Font("Segoe UI",10); BackColor=Color.White;
+        ClientSize=new Size(960,680); MinimumSize=new Size(750,490); StartPosition=FormStartPosition.CenterScreen;
         var panel=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(18),ColumnCount=4,RowCount=7};
         Controls.Add(panel);
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,165));
@@ -155,19 +215,31 @@ class MonitorWindow : Form {
         tabs.TabPages.Add("Live debug");
         tabs.TabPages.Add("Protection");
         tabs.TabPages[2].Controls.Add(policies);
-        policies.Controls.Add(Caption("Machine-wide policies persist after exit. Allow removes only StayGone settings. Both actions turn off auto-remove."));
+        var bar=new FlowLayoutPanel{AutoSize=true};
+        var restore=ActionButton("Restore All");
+        restore.Click+=delegate{ApplyPolicy(2,0);};
+        bar.Controls.Add(restore);
+        bar.Controls.Add(Caption("Allow returns to monitoring. Settings persist after exit."));
+        policies.Controls.Add(bar);
         for(int j=0;j<2;j++){
             int i=j;
             policyStatus[i]=Caption(names[i]);
             policies.Controls.Add(policyStatus[i]);
-            policies.Controls.Add(Caption(i==0?"Edge Update on managed PCs only. Windows servicing can bypass this setting.":"Sync only. OneDrive can still reinstall. Check backups before blocking sync."));
+            policies.Controls.Add(Caption(i==0?"Protect requests managed installation policy. Strict also restricts machine Edge launches.":
+                "Protect disables sync. Strict also changes startup for future profiles. Installation is still possible."));
             var row=new FlowLayoutPanel{AutoSize=true};
-            var block=ActionButton(i==0?"Block Edge installation":"Block OneDrive sync");
-            var allow=ActionButton(i==0?"Allow Edge installation":"Allow OneDrive sync");
-            block.Click+=delegate{ApplyPolicy(i,true);};
-            allow.Click+=delegate{ApplyPolicy(i,false);};
-            row.Controls.Add(block);row.Controls.Add(allow);policies.Controls.Add(row);
+            for(int m=0;m<(i==0?3:4);m++){
+                int mode=m;
+                var button=ActionButton(new[]{"Allow","Protect","Strict (experimental)","Verify startup"}[m]);
+                button.Click+=delegate{ApplyPolicy(i,mode);};
+                row.Controls.Add(button);
+            }
+            repair[i]=new CheckBox{AutoSize=true,Text="Request repair on change (UAC)",Checked=(int)prefs.GetValue("Repair"+i,0)==1};
+            repair[i].CheckedChanged+=delegate{prefs.SetValue("Repair"+i,repair[i].Checked?1:0);};
+            row.Controls.Add(repair[i]);policies.Controls.Add(row);
         }
+        watch.Tick+=delegate{Watch();};
+        watch.Start();
         var reports=new TextBox{Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Both,WordWrap=false};
         tabs.TabPages.Add("Latest returns");
         tabs.TabPages[3].Controls.Add(reports);
@@ -201,7 +273,7 @@ class MonitorWindow : Form {
             if(!quit && e.CloseReason==CloseReason.UserClosing){e.Cancel=true;Hide();}else tray.Dispose();
         };
         clock.Tick+=delegate{Scan(-1,"timer");};
-        Shown+=delegate{if(hidden)Hide();Scan(-1,"startup");clock.Start();};
+        Shown+=delegate{Subscribe();if(hidden)Hide();Scan(-1,"startup");clock.Start();};
     }
     void Quit(){if(busy){MessageBox.Show("Wait for the current check to finish.");return;}quit=true;Close();}
     void Reveal(){Show();WindowState=FormWindowState.Normal;Activate();}
@@ -263,7 +335,7 @@ class MonitorWindow : Form {
                 RefreshPolicy(i);
                 Inspect(i==0);
                 string path=Find(i==0),prev=(string)prefs.GetValue(key,"Unknown");
-                string next=Rules.Next(prev,path!=null,auto[i].Checked && !protectedApp[i]);
+                string next=Rules.Next(prev,path!=null,Rules.MayRemove(auto[i].Checked,protectedApp[i]));
                 if(next=="Removing" && prev=="Removing")next="Check removal";
                 if(manual==i && path!=null)next="Removing";
                 prefs.SetValue(key,next);status[i].Text=next;

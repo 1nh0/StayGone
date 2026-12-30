@@ -1,6 +1,27 @@
-# StayGone V2 — Windows 10 and 11 preview
+# StayGone V3 experimental — Windows 10 and 11 preview
 
 StayGone checks for the return of Microsoft Edge and OneDrive on Windows. Alerts are the default. Windows integration testing is pending.
+
+## Start here
+
+Use a disposable Windows VM with a snapshot. In the packaged ZIP, extract the folder and run StayGone.exe as a normal user. Exit V2 first. Review any existing automatic removal choices before upgrading. V3 is unsigned. The prior VM experiment used a different Edge launch mechanism and does not validate V3.
+
+| Protection tab | Edge Stable | OneDrive |
+|---|---|---|
+| Monitor (initial state) | Alert on return | Alert on return |
+| Protect | Request managed Edge Update installation policy | Disable sync for all users |
+| Strict | Protect plus deny execute for the Interactive group on the detected machine browser file | Protect plus remove OneDriveSetup from the default profile Run key |
+| Allow | Restore owned changes and monitor | Restore owned changes and monitor |
+
+Strict is experimental. Edge may already be running, a different copy can launch, and replacing the file can remove the rule. The rule affects the underlying file including any hard links. It does not redirect launches or target WebView2. Protected file permissions can prevent changes. No ownership takeover is attempted. OneDrive Strict affects future profiles. Other setup paths remain possible. Close Edge and confirm backups before changing sync.
+
+Restore All attempts both apps independently. It turns off this user's automatic removal and repair. It does not reinstall apps, restore synced files, or change existing user profiles. Check the results before deleting V3 or switching back to V2. On failure, check Live debug, preserve backups and retry Allow. A partial change can survive a failed action. Revert the VM snapshot if necessary.
+
+Backups under HKLM\SOFTWARE\StayGone\Policies record original absence for policy values, the Edge path and before/after access descriptors, and the original OneDrive startup string and registry type. Conflicting values are left for manual review. Do not delete these backups while protection is enabled.
+
+Policy notifications are paired with two-second checks for settings, Edge permissions and the default hive modification time. A changed timestamp is inconclusive. Use Verify startup for an elevated live check. Optional repair requests elevation once on newly detected missing owned policies or an Edge descriptor reverted to its original state. Profile timestamp changes alone never trigger writes. A cancelled repair can be retried by selecting the desired mode. The app must be running to detect changes. No setting proves enforcement.
+
+See [Windows test checklist](WINDOWS-TEST.md) before deployment.
 
 ## Build and test
 
@@ -21,7 +42,7 @@ Checks every minute and on launch for the stable Edge browser and OneDrive in st
 
 There is no region check. StayGone requests forced uninstall from the matching Microsoft-signed Edge browser installer. It never targets EdgeWebView or msedgewebview2.exe. OneDrive uses OneDriveSetup.exe. Machine-wide changes may affect all users and require UAC. Setup switches and locations can vary. Policy, an unavailable installer, or signature verification failure can prevent removal. No fallback deletes folders. Absent verifies only executable disappearance. Edge-dependent apps may break. Ensure files are synced and separately backed up before removing OneDrive.
 
-Preferences and history stay in HKCU\Software\StayGone. Sign-in is opt-in via HKCU\Software\Microsoft\Windows\CurrentVersion\Run (StayGone value). To uninstall, disable sign-in, exit, then delete the extracted folder. Delete the StayGone preferences key if you want to clear history and rules.
+Preferences and history stay in HKCU\Software\StayGone. Sign-in is opt-in via HKCU\Software\Microsoft\Windows\CurrentVersion\Run (StayGone value). To uninstall, use Restore All and verify the result first, disable sign-in, exit, then delete the extracted folder. Delete the StayGone preferences key if you want to clear history and rules.
 
 ## Validation and roadmap
 
@@ -29,20 +50,20 @@ Compiled with Mono and tested state transitions and argument generation. Windows
 
 Phase 2 will track restored startup entries, scheduled tasks, default browser associations and privacy settings. These features are not included yet.
 
-## V2 diagnostics and upgrade
+## V3 diagnostics and upgrade
 
 Exit the old copy from the tray before replacing StayGone.exe. Keep the same location if Run at sign-in is enabled. Prior state and auto-removal choices carry over. Turn off auto-removal before intentionally reinstalling an app you want to keep.
 
 Open Live debug and press Scan now. Save debug exports up to 2,000 session lines, including local paths that can reveal a username. Review before sharing. The trace shows process counts, read-only checks for the Edge IFEO Debugger and OneDrive DisableFileSyncNGSC values, file probes, decisions, signature verification, setup launch arguments, exit code and follow-up checks. It does not capture internal installer logs.
 
-For Edge, StayGone uses the browser product version to locate Application\<version>\Installer\setup.exe. It requests --uninstall --msedge --channel=stable --verbose-logging --force-uninstall and adds --system-level for a machine install. Close Edge first. For OneDrive, quit syncing after verifying backups. StayGone uses the matching local OneDriveSetup.exe with /uninstall and adds /allusers for machine installs. It does not terminate processes, write blocking policies or edit other user profiles. It checks the current account and machine locations, stopping at the first matching executable. No guarantee covers every user profile.
+For Edge, StayGone uses the browser product version to locate Application\<version>\Installer\setup.exe. It requests --uninstall --msedge --channel=stable --verbose-logging --force-uninstall and adds --system-level for a machine install. Close Edge first. For OneDrive, quit syncing after verifying backups. StayGone uses the matching local OneDriveSetup.exe with /uninstall and adds /allusers for machine installs. The uninstaller flow is separate from protection controls. It checks the current account and machine locations, stopping at the first matching executable. No guarantee covers every user profile.
 
 ## Protection and latest returns
 
 Open Protection to request an elevated machine-wide change. The Edge Stable installation setting uses Edge Update Install{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062} = 0. This targets policy-aware Edge Update installations on supported managed PCs. Windows servicing, standalone installation paths and unmanaged PCs may ignore it. It does not disable updates for an installed browser.
 
-OneDrive offers a separate optional sync restriction (DisableFileSyncNGSC = 1). This affects every user and does not prevent reinstallation. Verify backups first. No executable redirection or default profile modification is used.
+OneDrive offers a separate optional sync restriction (DisableFileSyncNGSC = 1). This affects every user and does not prevent reinstallation. Verify backups first. Strict additionally changes the default profile.
 
-Block and Allow switch off auto-removal for that app in this account. Active restrictions suppress automatic removal. Existing external values are preserved. StayGone tracks ownership in HKLM\\SOFTWARE\\StayGone\\Policies. Allow clears the matching StayGone value, without launching an installer. Identical settings applied later by another administrator are indistinguishable. Use Allow before removing StayGone. Changes may require sign-out or restart.
+Protect, Strict and Allow switch off auto-removal for that app in this account. Active restrictions suppress automatic removal. Existing external values are preserved. StayGone tracks ownership in HKLM\\SOFTWARE\\StayGone\\Policies. Allow clears the matching StayGone value, without launching an installer. Identical settings applied later by another administrator are indistinguishable. Use Allow before removing StayGone. Changes may require sign-out or restart.
 
 Latest returns shows the last detected return per app from HKCU\\Software\\StayGone, including local paths, policy state and executable metadata. Reopen the tab to refresh. Detection requires a prior absent scan. The report cannot prove who installed the app. No report is uploaded.

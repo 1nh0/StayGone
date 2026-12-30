@@ -1,6 +1,18 @@
 using System;
 using System.IO;
 static class Rules {
+    public static string PolicyAction(bool ours,object current,int expected,bool enable){
+        if(current==null)return enable?"set":"keep";
+        if(!ours)return enable?"conflict":"keep";
+        if(!object.Equals(current,expected))return "conflict";
+        return enable?"keep":"delete";
+    }
+    public static bool SafeRestore(string current,string original,string applied){
+        return !String.IsNullOrEmpty(original) && (current==original || (applied!=null && current==applied));
+    }
+    public static bool MayRemove(bool requested,bool protectedApp){
+        return requested && !protectedApp;
+    }
     public static string Target(bool edge) {
         return edge ? @"Microsoft\Edge\Application\msedge.exe" : @"Microsoft\OneDrive\OneDrive.exe";
     }
