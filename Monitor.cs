@@ -9,6 +9,9 @@ using System.Threading.Tasks;
 using Microsoft.Win32;
 using System.Text;
 
+[assembly: System.Reflection.AssemblyVersion("3.1.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("3.1.1.0")]
+
 partial class MonitorWindow : Form {
     static readonly string local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     static readonly string[] roots=new[]{local,Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
@@ -138,7 +141,7 @@ partial class MonitorWindow : Form {
             (i==0?"Request the Edge installation policy for managed devices.":"Disable OneDrive sync for all users. Confirm files are backed up.")+
             (mode==2?(i==0?" Also deny interactive launches of the machine Edge executable. Links may fail. Close Edge first.":
             " Also remove OneDriveSetup from the default profile for future accounts."):" This also restores any Strict change for this app.");
-        if(!automatic && MessageBox.Show(prompt,"StayGone V3.1 experimental",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+        if(!automatic && MessageBox.Show(prompt,"StayGone V3.1.1 experimental",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
         busy=true;policies.Enabled=false;
         try{
             if(mode!=3)for(int j=0;j<2;j++)if(i==2||i==j){
@@ -169,7 +172,7 @@ partial class MonitorWindow : Form {
     static Label Caption(string s){return new Label{Text=s,AutoSize=true,Anchor=AnchorStyles.Left};}
     static Button ActionButton(string s){return new Button{Text=s,AutoSize=true,Anchor=AnchorStyles.Left};}
     MonitorWindow(bool hidden) {
-        Text="StayGone V3.1 preview"; Font=new Font("Segoe UI",10); BackColor=Color.White;
+        Text="StayGone V3.1.1 preview"; Font=new Font("Segoe UI",10); BackColor=Color.White;
         ClientSize=new Size(960,680); MinimumSize=new Size(750,490); StartPosition=FormStartPosition.CenterScreen;
         var panel=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(18),ColumnCount=4,RowCount=7};
         Controls.Add(panel);
@@ -178,7 +181,7 @@ partial class MonitorWindow : Form {
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         foreach(int h in new[]{54,46,46,52,32,0,38})panel.RowStyles.Add(new RowStyle(h==0?SizeType.Percent:SizeType.Absolute,h==0?100:h));
-        var title=Caption("StayGone 3.1"); title.Font=new Font(Font.FontFamily,17,FontStyle.Bold);
+        var title=Caption("StayGone 3.1.1"); title.Font=new Font(Font.FontFamily,17,FontStyle.Bold);
         title.ForeColor=Color.FromArgb(0,105,92);panel.Controls.Add(title,0,0);
         panel.Controls.Add(running,1,0);panel.SetColumnSpan(running,2);
         panel.Controls.Add(killEdge,3,0);

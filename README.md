@@ -1,4 +1,4 @@
-# StayGone V3.1 experimental — Windows 10 and 11 preview
+# StayGone V3.1.1 experimental — Windows 10 and 11 preview
 
 StayGone checks for the return of Microsoft Edge and OneDrive on Windows. Alerts are the default. Windows integration testing is pending.
 
@@ -73,3 +73,7 @@ Latest returns shows the last detected return per app from HKCU\\Software\\StayG
 Exit the prior copy from the tray before launching this version. The main header reads **StayGone 3.1**. A two-second timer counts processes in the current Windows session. Kill Edge requires confirmation and targets only verified msedge.exe paths in standard stable browser locations in that session. Force-closing can lose unsaved work. Edge may restart and inaccessible processes may remain. The post-action count appears in Recent activity. WebView2, SearchHost, WidgetService and updater services are excluded.
 
 Edge Infrastructure opens by default. Scan now refreshes it, and the regular scan runs each minute. Read-only Windows PowerShell queries show service state and startup mode plus visible EdgeUpdate scheduled tasks. Changes to startup modes, task names or enabled settings and the highest detected WebView2 runtime version generate notifications. Both shared updaters disabled triggers a warning. The app does not change services or tasks. The scanner uses local files and settings. It cannot establish patch availability, test browser launches or prove WebView2 functionality. An explicit deny and debugger setting are configuration indicators only.
+
+### 3.1.1 compatibility fix
+
+The 3.1 Mono build referenced newer single-character Split and TrimEnd methods missing on .NET Framework 4.8 and 4.8.1. The hotfix uses character arrays and was compiled against Microsoft .NET Framework 4.8 reference assemblies. Tests inspect the built executable as well as the service and task field parser. For an upgrade, exit the running copy and replace the files in the existing folder so the sign-in shortcut continues to work.

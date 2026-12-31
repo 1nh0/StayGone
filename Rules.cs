@@ -1,10 +1,13 @@
 using System;
 using System.IO;
 static class Rules {
+    public static string[] ProbeFields(string line){
+        return line.Split(new char[]{'|'},StringSplitOptions.None);
+    }
     public static bool EdgeTarget(string path,string[] roots,int processSession,int currentSession){
         if(processSession!=currentSession || currentSession<=0)return false;
         foreach(string root in roots){
-            if(!String.IsNullOrEmpty(root)&&String.Equals(path,root.TrimEnd('\\')+"\\"+Target(true),StringComparison.OrdinalIgnoreCase))return true;
+            if(!String.IsNullOrEmpty(root)&&String.Equals(path,root.TrimEnd(new char[]{'\\'})+"\\"+Target(true),StringComparison.OrdinalIgnoreCase))return true;
         }
         return false;
     }

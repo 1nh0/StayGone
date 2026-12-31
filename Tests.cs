@@ -2,7 +2,30 @@ using System;
 class Tests {
     static int count;
     static void Check(bool ok){count++;if(!ok)throw new Exception("Test failed");}
+    static void CheckFrameworkCalls(){
+        var module=System.Reflection.Assembly.LoadFrom("StayGone.exe").ManifestModule;
+        bool checkedSplit=false,checkedTrim=false;
+        // MemberRef tokens are contiguous. Framework 4.8 requires char arrays here.
+        for(int i=1;;i++){
+            System.Reflection.MemberInfo member;
+            try{member=module.ResolveMember(0x0a000000+i);}
+            catch(ArgumentOutOfRangeException){break;}
+            if(member.DeclaringType!=typeof(string))continue;
+            if(member.Name!="Split" && member.Name!="TrimEnd")continue;
+            var parameters=((System.Reflection.MethodBase)member).GetParameters();
+            Check(parameters.Length>0 && parameters[0].ParameterType==typeof(char[]));
+            checkedSplit |= member.Name=="Split";
+            checkedTrim |= member.Name=="TrimEnd";
+        }
+        Check(checkedSplit && checkedTrim);
+    }
     static void Main(){
+        CheckFrameworkCalls();
+        var service=Rules.ProbeFields("S|edgeupdate|Stopped|Disabled");
+        Check(service.Length==4 && service[3]=="Disabled");
+        var task=Rules.ProbeFields("T|EdgeUpdate|Ready|");
+        Check(task.Length==4 && task[3]=="");
+        Check(Rules.ProbeFields("E|Update tasks|Task query failed").Length==3);
         Check(Rules.Next("Unknown",true,true)=="Present");
         Check(Rules.Next("Unknown",false,false)=="Absent");
         Check(Rules.Next("Present",false,true)=="Absent");

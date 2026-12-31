@@ -178,7 +178,7 @@ try {
             var tasks=new List<string>();
             bool taskError=false;
             foreach(string line in output.Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries)){
-                var pieces=line.Split('|');
+                var pieces=Rules.ProbeFields(line);
                 if(pieces.Length==4 && pieces[0]=="S"){
                     config[pieces[1]]=pieces[3];
                     Row(pieces[1],pieces[2]+"   /   "+pieces[3]);
