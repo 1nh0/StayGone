@@ -138,7 +138,7 @@ partial class MonitorWindow : Form {
             (i==0?"Request the Edge installation policy for managed devices.":"Disable OneDrive sync for all users. Confirm files are backed up.")+
             (mode==2?(i==0?" Also deny interactive launches of the machine Edge executable. Links may fail. Close Edge first.":
             " Also remove OneDriveSetup from the default profile for future accounts."):" This also restores any Strict change for this app.");
-        if(!automatic && MessageBox.Show(prompt,"StayGone V3 experimental",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+        if(!automatic && MessageBox.Show(prompt,"StayGone V3.1 experimental",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
         busy=true;policies.Enabled=false;
         try{
             if(mode!=3)for(int j=0;j<2;j++)if(i==2||i==j){
@@ -169,19 +169,19 @@ partial class MonitorWindow : Form {
     static Label Caption(string s){return new Label{Text=s,AutoSize=true,Anchor=AnchorStyles.Left};}
     static Button ActionButton(string s){return new Button{Text=s,AutoSize=true,Anchor=AnchorStyles.Left};}
     MonitorWindow(bool hidden) {
-        Text="StayGone V3 preview"; Font=new Font("Segoe UI",10); BackColor=Color.White;
+        Text="StayGone V3.1 preview"; Font=new Font("Segoe UI",10); BackColor=Color.White;
         ClientSize=new Size(960,680); MinimumSize=new Size(750,490); StartPosition=FormStartPosition.CenterScreen;
         var panel=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(18),ColumnCount=4,RowCount=7};
         Controls.Add(panel);
-        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,165));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,190));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         panel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         foreach(int h in new[]{54,46,46,52,32,0,38})panel.RowStyles.Add(new RowStyle(h==0?SizeType.Percent:SizeType.Absolute,h==0?100:h));
-        var title=Caption("StayGone"); title.Font=new Font(Font.FontFamily,19,FontStyle.Bold);
+        var title=Caption("StayGone 3.1"); title.Font=new Font(Font.FontFamily,17,FontStyle.Bold);
         title.ForeColor=Color.FromArgb(0,105,92);panel.Controls.Add(title,0,0);
-        var intro=Caption("Checks every minute. Closing this window keeps monitoring active.");
-        panel.Controls.Add(intro,1,0);panel.SetColumnSpan(intro,3);
+        panel.Controls.Add(running,1,0);panel.SetColumnSpan(running,2);
+        panel.Controls.Add(killEdge,3,0);
         for(int k=0;k<2;k++){
             int i=k;
             panel.Controls.Add(Caption(names[i]),0,i+1);
@@ -249,6 +249,7 @@ partial class MonitorWindow : Form {
         };
         tabs.TabPages[0].Controls.Add(history);
         tabs.TabPages[1].Controls.Add(debug);
+        AddInfrastructure(tabs);
         panel.Controls.Add(tabs,0,5);panel.SetColumnSpan(tabs,4);
         var save=ActionButton("Save debug");
         save.Click+=delegate{
@@ -365,7 +366,7 @@ partial class MonitorWindow : Form {
             }
         }
         for(int i=0;i<2;i++){auto[i].Enabled=!protectedApp[i];retry[i].Enabled=status[i].Text!="Absent" && status[i].Text!="Check failed";}
-        footer.Text="Last check  "+DateTime.Now.ToLongTimeString();busy=false;policies.Enabled=true;TraceLine("Scan complete");
+        footer.Text="Last check  "+DateTime.Now.ToLongTimeString();busy=false;policies.Enabled=true;TraceLine("Scan complete");RefreshProcesses();RefreshInfrastructure();
     }
     string Uninstall(string path,bool edge){
         bool machine=!path.StartsWith(local+"\\",StringComparison.OrdinalIgnoreCase);

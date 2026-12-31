@@ -36,6 +36,21 @@ class Tests {
         Check(!Rules.MayRemove(true,true));
         Check(!Rules.MayRemove(false,false));
         Check(Rules.MayRemove(true,false));
+        string[] roots={@"C:\Program Files (x86)",@"C:\Users\Example\AppData\Local\"};
+        string edge=roots[0]+@"\Microsoft\Edge\Application\msedge.exe";
+        Check(Rules.EdgeTarget(edge,roots,1,1));
+        Check(Rules.EdgeTarget(edge.ToUpperInvariant(),roots,2,2));
+        Check(Rules.EdgeTarget(roots[1]+Rules.Target(true),roots,1,1));
+        Check(!Rules.EdgeTarget(edge,roots,2,1));
+        Check(!Rules.EdgeTarget(edge,roots,0,0));
+        Check(!Rules.EdgeTarget(edge.Replace("msedge.exe","msedgewebview2.exe"),roots,1,1));
+        Check(!Rules.EdgeTarget(@"C:\Temp\msedge.exe",roots,1,1));
+        Check(!Rules.EdgeTarget(edge+".bak",roots,1,1));
+        Check(!Rules.EdgeTarget(null,roots,1,1));
+        Check(Rules.UpdateRisk("Disabled","disabled"));
+        Check(!Rules.UpdateRisk("Stopped","Stopped"));
+        Check(!Rules.UpdateRisk("Manual","Disabled"));
+        Check(!Rules.UpdateRisk("Disabled",null));
         Console.WriteLine(count+" checks passed");
     }
 }

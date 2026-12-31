@@ -1,6 +1,16 @@
 using System;
 using System.IO;
 static class Rules {
+    public static bool EdgeTarget(string path,string[] roots,int processSession,int currentSession){
+        if(processSession!=currentSession || currentSession<=0)return false;
+        foreach(string root in roots){
+            if(!String.IsNullOrEmpty(root)&&String.Equals(path,root.TrimEnd('\\')+"\\"+Target(true),StringComparison.OrdinalIgnoreCase))return true;
+        }
+        return false;
+    }
+    public static bool UpdateRisk(string first,string second){
+        return String.Equals(first,"Disabled",StringComparison.OrdinalIgnoreCase)&&String.Equals(second,"Disabled",StringComparison.OrdinalIgnoreCase);
+    }
     public static string PolicyAction(bool ours,object current,int expected,bool enable){
         if(current==null)return enable?"set":"keep";
         if(!ours)return enable?"conflict":"keep";

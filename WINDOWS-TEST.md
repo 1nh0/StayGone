@@ -10,3 +10,10 @@ Pending on Windows. Use a disposable VM snapshot for each build and architecture
 6. Test OneDrive Strict, verify startup and complete a fresh interactive sign-in. Compare with the baseline account. Check unaffected existing profiles. Allow and repeat with another new profile.
 7. Test changed settings, including externally modified permissions. Verify alerts, optional repair and cancellation, reboot, reinstall, and update behavior. Check that no external change is silently overwritten.
 8. Test Restore All after each partial failure. Compare original and final descriptors and registry values. Verify no StayGone temporary hive remains loaded. Restore the VM snapshot after testing.
+
+## V3.1 checks
+
+- Exit the old tray app. Verify the 3.1 header and default Edge Infrastructure tab. Compare service states, visible EdgeUpdate tasks and WebView2 files with Windows tools.
+- With no browser running and WebView2 active, verify Kill Edge stays disabled. Launch stable Edge in a disposable session, then cancel Kill Edge. Confirm it remains running.
+- With no unsaved work, confirm Kill Edge. Check the reported count, other sessions and embedded WebView2 functionality. Test automatic Edge restart and inaccessible browser processes.
+- Compare stopped/manual with disabled/disabled startup configurations in disposable fixtures. Check that a warning appears only for the latter. Verify unavailable PowerShell queries display incomplete results.

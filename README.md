@@ -1,4 +1,4 @@
-# StayGone V3 experimental — Windows 10 and 11 preview
+# StayGone V3.1 experimental — Windows 10 and 11 preview
 
 StayGone checks for the return of Microsoft Edge and OneDrive on Windows. Alerts are the default. Windows integration testing is pending.
 
@@ -67,3 +67,9 @@ OneDrive offers a separate optional sync restriction (DisableFileSyncNGSC = 1). 
 Protect, Strict and Allow switch off auto-removal for that app in this account. Active restrictions suppress automatic removal. Existing external values are preserved. StayGone tracks ownership in HKLM\\SOFTWARE\\StayGone\\Policies. Allow clears the matching StayGone value, without launching an installer. Identical settings applied later by another administrator are indistinguishable. Use Allow before removing StayGone. Changes may require sign-out or restart.
 
 Latest returns shows the last detected return per app from HKCU\\Software\\StayGone, including local paths, policy state and executable metadata. Reopen the tab to refresh. Detection requires a prior absent scan. The report cannot prove who installed the app. No report is uploaded.
+
+## V3.1 Edge Infrastructure
+
+Exit the prior copy from the tray before launching this version. The main header reads **StayGone 3.1**. A two-second timer counts processes in the current Windows session. Kill Edge requires confirmation and targets only verified msedge.exe paths in standard stable browser locations in that session. Force-closing can lose unsaved work. Edge may restart and inaccessible processes may remain. The post-action count appears in Recent activity. WebView2, SearchHost, WidgetService and updater services are excluded.
+
+Edge Infrastructure opens by default. Scan now refreshes it, and the regular scan runs each minute. Read-only Windows PowerShell queries show service state and startup mode plus visible EdgeUpdate scheduled tasks. Changes to startup modes, task names or enabled settings and the highest detected WebView2 runtime version generate notifications. Both shared updaters disabled triggers a warning. The app does not change services or tasks. The scanner uses local files and settings. It cannot establish patch availability, test browser launches or prove WebView2 functionality. An explicit deny and debugger setting are configuration indicators only.
