@@ -163,7 +163,7 @@ partial class MonitorWindow {
                 for(int i=0;i<2;i++){
                     if(arg!="/restore" && !arg.EndsWith(i.ToString()))continue;
                     try{Change(i,arg.StartsWith("/strict")?2:arg.StartsWith("/protect")?1:0);}
-                    catch(Exception ex){result=4;MessageBox.Show(ex.Message+" Review Protection. Partial changes may remain. Use Allow to retry recovery.","StayGone");}
+                    catch(Exception ex){result=4;MessageBox.Show(ex.Message+" Review Overview. Partial changes may remain. Use Monitor only to retry recovery.","StayGone");}
                 }
                 return result;
             }finally{gate.ReleaseMutex();}

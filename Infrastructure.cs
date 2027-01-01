@@ -11,33 +11,30 @@ using Microsoft.Win32;
 using System.Runtime.InteropServices;
 
 partial class MonitorWindow {
-    readonly Button killEdge=ActionButton("Kill Edge");
-    readonly Label running=Caption("Checking Edge...");
-    readonly Label hosts=Caption("Checking hosts...");
-    readonly Label warning=Caption("Checking updater configuration...");
-    readonly ListView inventory=new ListView{Dock=DockStyle.Fill,View=View.Details,FullRowSelect=true,GridLines=false};
+    readonly FlatButton killEdge=new FlatButton("Force close Edge",Look.Secondary);
+    readonly Label hosts=Ui.Text("Checking hosts...",14,false,Ui.Ink);
+    readonly Label warning=Ui.Text("Checking updater configuration...",14,false,Ui.Muted);
+    readonly ListView inventory=new ListView{BorderStyle=BorderStyle.None,View=View.Details,FullRowSelect=true,GridLines=false};
     readonly Timer processClock=new Timer{Interval=2000};
     bool reading,ending;
     int session;
     string lastCounts;
-    void AddInfrastructure(TabControl tabs){
+    void AddInfrastructure(Panel page){
         using(var self=Process.GetCurrentProcess())session=self.SessionId;
-        var page=new TabPage("Edge Infrastructure"){BackColor=Color.White};
-        tabs.TabPages.Add(page);
-        var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Padding=new Padding(8)};
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-        layout.Controls.Add(hosts,0,0);
-        layout.Controls.Add(warning,0,1);
-        layout.Controls.Add(inventory,0,2);
-        page.Controls.Add(layout);
-        inventory.Columns.Add("Component",230);
-        inventory.Columns.Add("Last observation",530);
-        inventory.Resize+=delegate{inventory.Columns[1].Width=Math.Max(380,inventory.ClientSize.Width-255);};
-        tabs.SelectedTab=page;
+        Heading(page,"Edge parts");
+        page.Controls.Add(hosts);page.Controls.Add(warning);
+        inventory.Font=Ui.Font(13,false);
+        var list=Holder(page,inventory);
+        inventory.Columns.Add("Component",S(210));
+        inventory.Columns.Add("Last observation",S(430));
+        inventory.Resize+=delegate{inventory.Columns[1].Width=Math.Max(S(380),inventory.ClientSize.Width-S(214));};
+        page.Resize+=delegate{
+            int wide=page.ClientSize.Width-S(28);
+            hosts.Bounds=new Rectangle(S(1),S(48),wide,S(24));
+            warning.Bounds=new Rectangle(S(1),S(74),wide,S(24));
+            list.Bounds=new Rectangle(S(4),S(106),wide,Math.Max(S(80),page.ClientSize.Height-S(122)));
+        };
         killEdge.Enabled=false;
-        killEdge.ForeColor=Color.Firebrick;
         killEdge.Click+=delegate{EndEdge();};
         processClock.Tick+=delegate{RefreshProcesses();};
         Shown+=delegate{RefreshProcesses();processClock.Start();};
@@ -87,20 +84,20 @@ partial class MonitorWindow {
         try{
             int eligible;
             int count=CountSession("msedge",false,out eligible);
-            running.Text=count==0?"Edge closed":"Edge running  /  "+count+" processes"+(eligible==0?" (unverified path)":"");
-            running.ForeColor=count==0?Color.DimGray:Color.Teal;
+            runningText=count==0?"Edge is not running.":"Edge is running ("+count+(count==1?" process":" processes")+(eligible==0?", unverified path":"")+").";
+            ShowSubtitle();
             killEdge.Enabled=eligible>0&&!ending&&!busy;
-            hosts.Text="This session     WebView2   "+CountSession("msedgewebview2")+"     SearchHost   "+CountSession("SearchHost")+"     WidgetService   "+CountSession("WidgetService");
-            string counts=running.Text+" | "+hosts.Text;
+            hosts.Text="Running now:   WebView2   "+CountSession("msedgewebview2")+"     SearchHost   "+CountSession("SearchHost")+"     WidgetService   "+CountSession("WidgetService");
+            string counts=runningText+" | "+hosts.Text;
             if(counts!=lastCounts){TraceLine(counts);lastCounts=counts;}
-        }catch(Exception e){killEdge.Enabled=false;running.Text="Edge status unknown";hosts.Text=e.Message;}
+        }catch(Exception e){killEdge.Enabled=false;runningText="Edge status unknown.";hosts.Text=e.Message;ShowSubtitle();}
     }
     async void EndEdge(){
         if(ending||busy)return;
         ending=true;killEdge.Enabled=false;
         try{
             if(MessageBox.Show("Force-close all verified Microsoft Edge browser processes in your Windows session? Unsaved tabs, form entries and downloads may be lost. WebView2 is excluded.",
-                "Kill Edge",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                "Force close Edge",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
             if(busy)return;
             int stopped;
             CountSession("msedge",true,out stopped);
@@ -193,17 +190,19 @@ try {
             if(!taskError&&tasks.Count>0)CompareSetting("EdgeTasks","Edge update tasks",String.Join(", ",tasks));
             bool known=config.ContainsKey("edgeupdate")&&config.ContainsKey("edgeupdatem");
             bool risk=known&&Rules.UpdateRisk(config["edgeupdate"],config["edgeupdatem"]);
-            warning.ForeColor=risk?Color.Firebrick:Color.DimGray;
+            updateRisk=risk;
+            warning.ForeColor=risk?Ui.Danger:Ui.Muted;
             warning.Text=risk?"Both update services are disabled. WebView2 may miss security updates.":
                 (!known?"Updater status incomplete. ":"")+"Checked "+DateTime.Now.ToLongTimeString()+"   /   Security update availability is unverified.";
             if(risk&&(int)prefs.GetValue("SharedRisk",0)==0)Log(warning.Text,true);
             if(known)prefs.SetValue("SharedRisk",risk?1:0);
+            RefreshOverview();
             string version=RuntimeVersion();
             Row("WebView2 on disk",version);
             CompareSetting("WebViewVersion","WebView2 version",version);
             string browser=roots.Select(root=>Path.Combine(root,Rules.Target(true))).FirstOrDefault(File.Exists);
             Row("Edge browser",browser==null?"Not found in standard folders":browser);
-            Row("Edge protection",policyStatus[0].Text);
+            Row("Edge protection",policyText[0]);
             if(browser!=null){
                 try{Row("Interactive execute deny",HasDeny(File.GetAccessControl(browser,System.Security.AccessControl.AccessControlSections.Access))?"Explicit deny found":"No matching explicit deny");}
                 catch(Exception e){Row("Interactive execute deny",e.Message);}
@@ -215,7 +214,7 @@ try {
         }catch(Exception e){
             if(!IsDisposed){
                 inventory.Items.Clear();
-                warning.Text="Infrastructure scan incomplete. See Live debug.";
+                warning.Text="Infrastructure scan incomplete. See Debug log.";
                 TraceLine(e.ToString());
             }
         }finally{if(!IsDisposed)inventory.EndUpdate();reading=false;}
